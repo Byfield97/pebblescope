@@ -1,7 +1,7 @@
 {
   "name": "pebblescope",
   "author": "Byfield97",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "keywords": ["pebble-app"],
   "private": true,
   "dependencies": {},
@@ -9,16 +9,21 @@
     "displayName": "Pebblescope",
     "uuid": "447db515-9493-4bef-97e7-6626a85c92e9",
     "sdkVersion": "3",
+    "manifestVersion": 2,
     "enableMultiJS": true,
     "capabilities": ["configurable"],
-    "usesPermissions": [],
+    "usesPermissions": ["Location"],
     "messageKeys": [
       "HOUR_FORMAT_24H",
       "SHOW_DAY",
       "SHOW_BATTERY",
       "SHOW_AMPM",
       "SHOW_BT_ALERT",
-      "FLICK_MODE"
+      "FLICK_MODE",
+      "WEATHER_TEMP",
+      "WEATHER_COND",
+      "WEATHER_PILL_MODE",
+      "TEMP_UNIT"
     ],
     "targetPlatforms": ["basalt", "emery"],
     "watchapp": {

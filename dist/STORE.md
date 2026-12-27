@@ -4,7 +4,7 @@
 - **Display Name:** Pebblescope
 - **Author:** Byfield97
 - **Type:** Watchface
-- **Version:** 1.0.4
+- **Version:** 1.0.5
 - **UUID:** `447db515-9493-4bef-97e7-6626a85c92e9`
 - **Supported Platforms:** Pebble Time (`basalt`, 144×168), Pebble Time 2 (`emery`, 200×228)
 - **PBW File:** `pebblescope.pbw`
@@ -21,8 +21,8 @@ Pebblescope brings a retro-futuristic jump-hour and retrograde minute complicati
 - **Vintage Mint Colorway:** Soft mint dial, dark forest green stadium arch and numerals, and vivid orange minute ticks and baton hand.
 - **Battery Friendly:** Updates once per minute (`MINUTE_UNIT`), with only a brief 0.35s flyback sweep on hour rollovers.
 
-## Release Notes (v1.0.4)
-Efficiency and polish update: Quick View (unobstructed area) auto-scaling, precomputed tick geometry and cached fonts, dynamic battery-saving event subscriptions, charging indicator on the battery gauge, quiet-time-aware Bluetooth disconnect vibration, improved 10k+ step formatting, ES5-safe settings JS without redundant startup Bluetooth wakes, and cleaner manifest permissions.
+## Release Notes (v1.0.5)
+Added Pebble Weather Plugin support (`manifestVersion: 2`, `Location` permission, zero API keys needed) with two toggleable displays: a top-right rounded weather pill (Icon & Temp, Temp Only, or Off; automatically hidden when the Bluetooth disconnect alert dot is active) and a wrist-flick date window weather peek (`Weather, Battery & Steps` or `Weather Only`). Includes temperature unit override (`Auto`, `°F`, `°C`), vector condition icons, 3-hour flash cache, and Quick View minimum-size protection.
 
 ## Upload Checklist
 1. **Release `.pbw`:** `dist/pebblescope.pbw`

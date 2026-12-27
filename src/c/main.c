@@ -12,17 +12,36 @@
 #define FLICK_REVERT_MS   3500
 
 #define PERSIST_KEY_SETTINGS 2
+#define PERSIST_KEY_WEATHER  3
+#define WEATHER_MAX_AGE_SEC  (3 * 3600)
 
 // Flick mode values (matches JS settings)
 #define FLICK_OFF           0
 #define FLICK_BATTERY_ONLY  1
 #define FLICK_STEPS_ONLY    2
 #define FLICK_BOTH          3
+#define FLICK_ALL           4
+#define FLICK_WEATHER_ONLY  5
 
 // Active display mode inside the recessed date window
 #define WINDOW_DATE         0
 #define WINDOW_BATTERY      1
 #define WINDOW_STEPS        2
+#define WINDOW_WEATHER      3
+
+// Top-right weather pill modes
+#define WEATHER_PILL_OFF       0
+#define WEATHER_PILL_TEMP      1
+#define WEATHER_PILL_ICON_TEMP 2
+
+// Weather condition icon codes
+#define WCOND_NONE          0
+#define WCOND_SUN           1
+#define WCOND_PARTLY        2
+#define WCOND_CLOUD         3
+#define WCOND_RAIN          4
+#define WCOND_SNOW          5
+#define WCOND_STORM         6
 
 typedef struct {
     bool use_24h;
@@ -31,7 +50,15 @@ typedef struct {
     bool show_ampm;
     bool show_bt_alert;
     uint8_t flick_mode;
+    uint8_t weather_pill_mode;
 } PebblescopeSettings;
+
+typedef struct {
+    int16_t temp;
+    uint8_t cond;
+    bool valid;
+    time_t updated_at;
+} PebblescopeWeather;
 
 static PebblescopeSettings s_settings = {
     .use_24h = false,
@@ -39,7 +66,15 @@ static PebblescopeSettings s_settings = {
     .show_battery = true,
     .show_ampm = false,
     .show_bt_alert = true,
-    .flick_mode = FLICK_BOTH
+    .flick_mode = FLICK_ALL,
+    .weather_pill_mode = WEATHER_PILL_ICON_TEMP
+};
+
+static PebblescopeWeather s_weather = {
+    .temp = 0,
+    .cond = WCOND_NONE,
+    .valid = false,
+    .updated_at = 0
 };
 
 static Window *s_main_window;
@@ -151,6 +186,12 @@ static void init_layout(GRect bounds) {
     s_font_peek = fonts_get_system_font(large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD);
     s_font_day  = fonts_get_system_font(large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD);
     s_font_ampm = fonts_get_system_font(large ? FONT_KEY_GOTHIC_14_BOLD : FONT_KEY_GOTHIC_14);
+}
+
+static bool weather_is_fresh(void) {
+    if (!s_weather.valid) return false;
+    time_t age = time(NULL) - s_weather.updated_at;
+    return (age >= 0 && age <= WEATHER_MAX_AGE_SEC);
 }
 
 static int get_today_steps(void) {
@@ -276,7 +317,16 @@ static void draw_date_window(GContext *ctx) {
     int text_h;
     int y_off;
 
-    if (s_window_mode == WINDOW_BATTERY) {
+    if (s_window_mode == WINDOW_WEATHER) {
+        if (weather_is_fresh()) {
+            snprintf(win_buf, sizeof(win_buf), "%d\xC2\xB0", (int)s_weather.temp);
+        } else {
+            snprintf(win_buf, sizeof(win_buf), "--\xC2\xB0");
+        }
+        win_font = s_font_peek;
+        text_h = (s_scale >= 125) ? 22 : 16;
+        y_off = (s_scale >= 125) ? 12 : 9;
+    } else if (s_window_mode == WINDOW_BATTERY) {
         snprintf(win_buf, sizeof(win_buf), "%d%%", s_battery_pct);
         win_font = s_font_peek;
         text_h = (s_scale >= 125) ? 22 : 16;
@@ -364,6 +414,71 @@ static void draw_minute_scale(GContext *ctx) {
             GTextAlignmentCenter,
             NULL
         );
+    }
+}
+
+static void draw_mini_cloud(GContext *ctx, int cx, int cy, GColor col) {
+    graphics_context_set_fill_color(ctx, col);
+    graphics_fill_circle(ctx, GPoint(cx - sc(2), cy + sc(1)), sc(2));
+    graphics_fill_circle(ctx, GPoint(cx, cy - sc(1)), sc(2));
+    graphics_fill_circle(ctx, GPoint(cx + sc(2), cy + sc(1)), sc(2));
+    graphics_fill_rect(ctx, GRect(cx - sc(3), cy + sc(1), sc(7), sc(2)), 0, GCornerNone);
+}
+
+static void draw_weather_icon(GContext *ctx, int cx, int cy, uint8_t cond) {
+#ifdef PBL_COLOR
+    GColor sun_col = GColorChromeYellow;
+    GColor cloud_col = GColorWhite;
+    GColor rain_col = GColorCeleste;
+    GColor bolt_col = GColorYellow;
+#else
+    GColor sun_col = GColorWhite;
+    GColor cloud_col = GColorWhite;
+    GColor rain_col = GColorWhite;
+    GColor bolt_col = GColorWhite;
+#endif
+
+    switch (cond) {
+        case WCOND_SUN:
+            graphics_context_set_fill_color(ctx, sun_col);
+            graphics_fill_circle(ctx, GPoint(cx, cy), sc(2));
+            graphics_context_set_stroke_color(ctx, sun_col);
+            graphics_context_set_stroke_width(ctx, 1);
+            graphics_draw_line(ctx, GPoint(cx, cy - sc(4)), GPoint(cx, cy - sc(3)));
+            graphics_draw_line(ctx, GPoint(cx, cy + sc(3)), GPoint(cx, cy + sc(4)));
+            graphics_draw_line(ctx, GPoint(cx - sc(4), cy), GPoint(cx - sc(3), cy));
+            graphics_draw_line(ctx, GPoint(cx + sc(3), cy), GPoint(cx + sc(4), cy));
+            break;
+        case WCOND_PARTLY:
+            graphics_context_set_fill_color(ctx, sun_col);
+            graphics_fill_circle(ctx, GPoint(cx + sc(2), cy - sc(2)), sc(2));
+            draw_mini_cloud(ctx, cx - sc(1), cy + sc(1), cloud_col);
+            break;
+        case WCOND_CLOUD:
+            draw_mini_cloud(ctx, cx, cy, cloud_col);
+            break;
+        case WCOND_RAIN:
+            draw_mini_cloud(ctx, cx, cy - sc(2), cloud_col);
+            graphics_context_set_stroke_color(ctx, rain_col);
+            graphics_context_set_stroke_width(ctx, 1);
+            graphics_draw_line(ctx, GPoint(cx - sc(2), cy + sc(3)), GPoint(cx - sc(3), cy + sc(4)));
+            graphics_draw_line(ctx, GPoint(cx + sc(1), cy + sc(3)), GPoint(cx, cy + sc(4)));
+            break;
+        case WCOND_SNOW:
+            draw_mini_cloud(ctx, cx, cy - sc(2), cloud_col);
+            graphics_context_set_fill_color(ctx, cloud_col);
+            graphics_fill_circle(ctx, GPoint(cx - sc(2), cy + sc(4)), 1);
+            graphics_fill_circle(ctx, GPoint(cx + sc(2), cy + sc(4)), 1);
+            break;
+        case WCOND_STORM:
+            draw_mini_cloud(ctx, cx, cy - sc(1), cloud_col);
+            graphics_context_set_stroke_color(ctx, bolt_col);
+            graphics_context_set_stroke_width(ctx, 1);
+            graphics_draw_line(ctx, GPoint(cx + sc(1), cy + sc(2)), GPoint(cx - sc(1), cy + sc(3)));
+            graphics_draw_line(ctx, GPoint(cx - sc(1), cy + sc(3)), GPoint(cx + sc(1), cy + sc(5)));
+            break;
+        default:
+            break;
     }
 }
 
@@ -455,13 +570,50 @@ static void draw_complications(GContext *ctx, GRect bounds) {
         );
     }
 
-    // 4. Top-Right: Bluetooth Disconnect Alert Dot (ONLY shown when BT is disconnected)
+    // 4. Top-Right: Bluetooth Disconnect Alert Dot takes priority and hides Weather Pill
     if (s_settings.show_bt_alert && !s_bt_connected) {
         GPoint dot = GPoint(bounds.origin.x + bounds.size.w - sc(10), bounds.origin.y + sc(10));
         graphics_context_set_fill_color(ctx, fg);
         graphics_fill_circle(ctx, dot, sc(5));
         graphics_context_set_fill_color(ctx, alert);
         graphics_fill_circle(ctx, dot, sc(4));
+    } else if (s_settings.weather_pill_mode != WEATHER_PILL_OFF && weather_is_fresh()) {
+        static char tbuf[12];
+        snprintf(tbuf, sizeof(tbuf), "%d\xC2\xB0", (int)s_weather.temp);
+        bool show_icon = (s_settings.weather_pill_mode == WEATHER_PILL_ICON_TEMP) &&
+                         (s_weather.cond != WCOND_NONE);
+        bool wide = (s_weather.temp >= 100 || s_weather.temp <= -10);
+        int ph = sc(15);
+        if (ph < 15) ph = 15;
+        int min_pw = show_icon ? (wide ? 45 : 37) : (wide ? 32 : 26);
+        int pw = show_icon ? (wide ? sc(45) : sc(37)) : (wide ? sc(32) : sc(26));
+        if (pw < min_pw) pw = min_pw;
+        int px = bounds.origin.x + bounds.size.w - pw - sc(4);
+        int py = bounds.origin.y + sc(3);
+
+        graphics_context_set_fill_color(ctx, fg);
+        graphics_fill_rect(ctx, GRect(px, py, pw, ph), sc(3), GCornersAll);
+
+        int y_adj = (s_scale >= 125) ? 0 : -2;
+        int tx = px;
+        int tw = pw;
+        if (show_icon) {
+            int icon_off = (sc(7) < 7) ? 7 : sc(7);
+            int text_off = (sc(13) < 13) ? 13 : sc(13);
+            draw_weather_icon(ctx, px + icon_off, py + ph / 2, s_weather.cond);
+            tx = px + text_off;
+            tw = pw - text_off;
+        }
+        graphics_context_set_text_color(ctx, GColorWhite);
+        graphics_draw_text(
+            ctx,
+            tbuf,
+            s_font_ampm,
+            GRect(tx, py + y_adj, tw, ph + 2),
+            GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentCenter,
+            NULL
+        );
     }
 }
 
@@ -615,6 +767,19 @@ static void tap_handler(AccelAxisType axis, int32_t direction) {
         s_window_mode = (s_window_mode == WINDOW_DATE) ? WINDOW_BATTERY : WINDOW_DATE;
     } else if (s_settings.flick_mode == FLICK_STEPS_ONLY) {
         s_window_mode = (s_window_mode == WINDOW_DATE) ? WINDOW_STEPS : WINDOW_DATE;
+    } else if (s_settings.flick_mode == FLICK_WEATHER_ONLY) {
+        s_window_mode = (s_window_mode == WINDOW_DATE) ? WINDOW_WEATHER : WINDOW_DATE;
+    } else if (s_settings.flick_mode == FLICK_ALL) {
+        // FLICK_ALL: cycle Date -> Weather -> Battery -> Steps -> Date
+        if (s_window_mode == WINDOW_DATE) {
+            s_window_mode = WINDOW_WEATHER;
+        } else if (s_window_mode == WINDOW_WEATHER) {
+            s_window_mode = WINDOW_BATTERY;
+        } else if (s_window_mode == WINDOW_BATTERY) {
+            s_window_mode = WINDOW_STEPS;
+        } else {
+            s_window_mode = WINDOW_DATE;
+        }
     } else {
         // FLICK_BOTH: cycle Date -> Battery -> Steps -> Date
         if (s_window_mode == WINDOW_DATE) {
@@ -674,7 +839,8 @@ static void sync_service_subscriptions(void) {
 
     bool need_batt = s_settings.show_battery ||
                      s_settings.flick_mode == FLICK_BATTERY_ONLY ||
-                     s_settings.flick_mode == FLICK_BOTH;
+                     s_settings.flick_mode == FLICK_BOTH ||
+                     s_settings.flick_mode == FLICK_ALL;
     if (need_batt && !s_batt_sub) {
         BatteryChargeState bstate = battery_state_service_peek();
         s_battery_pct = bstate.charge_percent;
@@ -739,21 +905,34 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
 }
 
 static void inbox_received_callback(DictionaryIterator *iterator, void *context) {
+    (void)context;
+    bool settings_changed = false;
+    bool weather_changed = false;
     Tuple *t;
+
     if ((t = dict_find(iterator, MESSAGE_KEY_HOUR_FORMAT_24H))) {
         s_settings.use_24h = (t->value->int32 != 0);
+        settings_changed = true;
     }
     if ((t = dict_find(iterator, MESSAGE_KEY_SHOW_DAY))) {
         s_settings.show_day = (t->value->int32 != 0);
+        settings_changed = true;
     }
     if ((t = dict_find(iterator, MESSAGE_KEY_SHOW_BATTERY))) {
         s_settings.show_battery = (t->value->int32 != 0);
+        settings_changed = true;
     }
     if ((t = dict_find(iterator, MESSAGE_KEY_SHOW_AMPM))) {
         s_settings.show_ampm = (t->value->int32 != 0);
+        settings_changed = true;
     }
     if ((t = dict_find(iterator, MESSAGE_KEY_SHOW_BT_ALERT))) {
         s_settings.show_bt_alert = (t->value->int32 != 0);
+        settings_changed = true;
+    }
+    if ((t = dict_find(iterator, MESSAGE_KEY_WEATHER_PILL_MODE))) {
+        s_settings.weather_pill_mode = (uint8_t)t->value->int32;
+        settings_changed = true;
     }
     if ((t = dict_find(iterator, MESSAGE_KEY_FLICK_MODE))) {
         uint8_t new_mode = (uint8_t)t->value->int32;
@@ -765,11 +944,28 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
             }
             s_window_mode = WINDOW_DATE;
         }
+        settings_changed = true;
     }
 
-    sync_service_subscriptions();
-    persist_write_data(PERSIST_KEY_SETTINGS, &s_settings, sizeof(s_settings));
-    if (s_canvas_layer) {
+    if ((t = dict_find(iterator, MESSAGE_KEY_WEATHER_TEMP))) {
+        s_weather.temp = (int16_t)t->value->int32;
+        s_weather.valid = true;
+        s_weather.updated_at = time(NULL);
+        weather_changed = true;
+    }
+    if ((t = dict_find(iterator, MESSAGE_KEY_WEATHER_COND))) {
+        s_weather.cond = (uint8_t)t->value->int32;
+        weather_changed = true;
+    }
+
+    if (settings_changed) {
+        sync_service_subscriptions();
+        persist_write_data(PERSIST_KEY_SETTINGS, &s_settings, sizeof(s_settings));
+    }
+    if (weather_changed) {
+        persist_write_data(PERSIST_KEY_WEATHER, &s_weather, sizeof(s_weather));
+    }
+    if ((settings_changed || weather_changed) && s_canvas_layer) {
         layer_mark_dirty(s_canvas_layer);
     }
 }
@@ -819,9 +1015,13 @@ static void init(void) {
         persist_get_size(PERSIST_KEY_SETTINGS) == (int)sizeof(s_settings)) {
         persist_read_data(PERSIST_KEY_SETTINGS, &s_settings, sizeof(s_settings));
     }
+    if (persist_exists(PERSIST_KEY_WEATHER) &&
+        persist_get_size(PERSIST_KEY_WEATHER) == (int)sizeof(s_weather)) {
+        persist_read_data(PERSIST_KEY_WEATHER, &s_weather, sizeof(s_weather));
+    }
 
     app_message_register_inbox_received(inbox_received_callback);
-    app_message_open(128, 64);
+    app_message_open(192, 64);
 
     s_main_window = window_create();
     window_set_window_handlers(s_main_window, (WindowHandlers) {
