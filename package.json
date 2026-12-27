@@ -1,0 +1,31 @@
+{
+  "name": "pebblescope",
+  "author": "Byfield97",
+  "version": "1.0.4",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Pebblescope",
+    "uuid": "447db515-9493-4bef-97e7-6626a85c92e9",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "capabilities": ["configurable"],
+    "usesPermissions": [],
+    "messageKeys": [
+      "HOUR_FORMAT_24H",
+      "SHOW_DAY",
+      "SHOW_BATTERY",
+      "SHOW_AMPM",
+      "SHOW_BT_ALERT",
+      "FLICK_MODE"
+    ],
+    "targetPlatforms": ["basalt", "emery"],
+    "watchapp": {
+      "watchface": true
+    },
+    "resources": {
+      "media": []
+    }
+  }
+}
