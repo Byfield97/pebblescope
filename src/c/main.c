@@ -316,7 +316,7 @@ static void init_layout(GRect bounds) {
     s_font_date = fonts_get_system_font(large ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD);
     s_font_peek = fonts_get_system_font(large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD);
     s_font_day  = fonts_get_system_font(large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD);
-    s_font_ampm = fonts_get_system_font(large ? FONT_KEY_GOTHIC_14_BOLD : FONT_KEY_GOTHIC_14);
+    s_font_ampm = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
 }
 
 static bool weather_is_fresh(void) {
@@ -703,22 +703,49 @@ static void draw_complications(GContext *ctx, GRect bounds) {
         }
     }
 
+    // Shared symmetric top-pill geometry (AM/PM left & Weather right match exactly)
+    bool bt_alert_active = s_settings.show_bt_alert && !s_bt_connected;
+    bool weather_visible = !bt_alert_active &&
+                           (s_settings.weather_pill_mode != WEATHER_PILL_OFF) &&
+                           weather_is_fresh();
+    bool weather_icon = weather_visible &&
+                        (s_settings.weather_pill_mode == WEATHER_PILL_ICON_TEMP) &&
+                        (s_weather.cond != WCOND_NONE);
+    bool weather_wide = weather_visible && (s_weather.temp >= 100 || s_weather.temp <= -10);
+
+    int pill_h = sc(15);
+    if (pill_h < 15) pill_h = 15;
+    int min_pw;
+    int pill_w;
+    if (weather_icon) {
+        min_pw = weather_wide ? 45 : 38;
+        pill_w = weather_wide ? sc(45) : sc(38);
+    } else if (weather_visible) {
+        min_pw = weather_wide ? 33 : 28;
+        pill_w = weather_wide ? sc(33) : sc(28);
+    } else {
+        min_pw = 28;
+        pill_w = sc(28);
+    }
+    if (pill_w < min_pw) pill_w = min_pw;
+
+    int pill_y = bounds.origin.y + sc(3);
+    int pill_inset = sc(4);
+    int pill_rad = sc(3);
+    int pill_y_adj = (s_scale >= 125) ? 0 : -2;
+
     // 3. Top-Left: AM/PM Pill (only in 12-hour mode when enabled)
     if (s_settings.show_ampm && !s_settings.use_24h) {
-        int pw = sc(24);
-        int ph = sc(14);
-        int px = bounds.origin.x + sc(5);
-        int py = bounds.origin.y + sc(5);
+        int px = bounds.origin.x + pill_inset;
         graphics_context_set_fill_color(ctx, pill_bg);
-        graphics_fill_rect(ctx, GRect(px, py, pw, ph), sc(3), GCornersAll);
+        graphics_fill_rect(ctx, GRect(px, pill_y, pill_w, pill_h), pill_rad, GCornersAll);
 
-        int y_adj = (s_scale >= 125) ? 2 : 3;
         graphics_context_set_text_color(ctx, pill_fg);
         graphics_draw_text(
             ctx,
             (s_hour >= 12) ? "PM" : "AM",
             s_font_ampm,
-            GRect(px, py - y_adj, pw, ph + 4),
+            GRect(px, pill_y + pill_y_adj, pill_w, pill_h + 2),
             GTextOverflowModeTrailingEllipsis,
             GTextAlignmentCenter,
             NULL
@@ -726,45 +753,35 @@ static void draw_complications(GContext *ctx, GRect bounds) {
     }
 
     // 4. Top-Right: Bluetooth Disconnect Alert Dot takes priority and hides Weather Pill
-    if (s_settings.show_bt_alert && !s_bt_connected) {
+    if (bt_alert_active) {
         GPoint dot = GPoint(bounds.origin.x + bounds.size.w - sc(10), bounds.origin.y + sc(10));
         graphics_context_set_fill_color(ctx, fg);
         graphics_fill_circle(ctx, dot, sc(5));
         graphics_context_set_fill_color(ctx, alert);
         graphics_fill_circle(ctx, dot, sc(4));
-    } else if (s_settings.weather_pill_mode != WEATHER_PILL_OFF && weather_is_fresh()) {
+    } else if (weather_visible) {
         static char tbuf[12];
         snprintf(tbuf, sizeof(tbuf), "%d\xC2\xB0", (int)s_weather.temp);
-        bool show_icon = (s_settings.weather_pill_mode == WEATHER_PILL_ICON_TEMP) &&
-                         (s_weather.cond != WCOND_NONE);
-        bool wide = (s_weather.temp >= 100 || s_weather.temp <= -10);
-        int ph = sc(15);
-        if (ph < 15) ph = 15;
-        int min_pw = show_icon ? (wide ? 45 : 37) : (wide ? 32 : 26);
-        int pw = show_icon ? (wide ? sc(45) : sc(37)) : (wide ? sc(32) : sc(26));
-        if (pw < min_pw) pw = min_pw;
-        int px = bounds.origin.x + bounds.size.w - pw - sc(4);
-        int py = bounds.origin.y + sc(3);
+        int px = bounds.origin.x + bounds.size.w - pill_w - pill_inset;
 
         graphics_context_set_fill_color(ctx, pill_bg);
-        graphics_fill_rect(ctx, GRect(px, py, pw, ph), sc(3), GCornersAll);
+        graphics_fill_rect(ctx, GRect(px, pill_y, pill_w, pill_h), pill_rad, GCornersAll);
 
-        int y_adj = (s_scale >= 125) ? 0 : -2;
         int tx = px;
-        int tw = pw;
-        if (show_icon) {
+        int tw = pill_w;
+        if (weather_icon) {
             int icon_off = (sc(7) < 7) ? 7 : sc(7);
             int text_off = (sc(13) < 13) ? 13 : sc(13);
-            draw_weather_icon(ctx, px + icon_off, py + ph / 2, s_weather.cond);
+            draw_weather_icon(ctx, px + icon_off, pill_y + pill_h / 2, s_weather.cond);
             tx = px + text_off;
-            tw = pw - text_off;
+            tw = pill_w - text_off;
         }
         graphics_context_set_text_color(ctx, pill_fg);
         graphics_draw_text(
             ctx,
             tbuf,
             s_font_ampm,
-            GRect(tx, py + y_adj, tw, ph + 2),
+            GRect(tx, pill_y + pill_y_adj, tw, pill_h + 2),
             GTextOverflowModeTrailingEllipsis,
             GTextAlignmentCenter,
             NULL
