@@ -4,7 +4,7 @@
 - **Display Name:** Pebblescope
 - **Author:** Byfield97
 - **Type:** Watchface
-- **Version:** 1.0.6
+- **Version:** 1.0.7
 - **UUID:** `447db515-9493-4bef-97e7-6626a85c92e9`
 - **Supported Platforms:** Pebble Time (`basalt`, 144×168), Pebble Time 2 (`emery`, 200×228)
 - **PBW File:** `pebblescope.pbw`
@@ -21,8 +21,8 @@ Pebblescope brings a retro-futuristic jump-hour and retrograde minute complicati
 - **Vintage Mint Colorway:** Soft mint dial, dark forest green stadium arch and numerals, and vivid orange minute ticks and baton hand.
 - **Battery Friendly:** Updates once per minute (`MINUTE_UNIT`), with only a brief 0.35s flyback sweep on hour rollovers.
 
-## Release Notes (v1.0.6)
-Added 5 high-legibility, e-paper-tuned color themes selectable via a visual swatch picker in settings: Vintage Mint (original), Classic Panda (high-contrast light), Stealth Night (high-contrast dark), Navy Cockpit (deep blue & white), and Caution Yellow (high-vis racing).
+## Release Notes (v1.0.7)
+Added optional Auto Day / Night theme switching at local sunrise and sunset. Choose any Day Theme and Night Theme in settings; sun times are read from the Pebble Weather Plugin with an automatic offline solar-calculation fallback.
 
 ## Upload Checklist
 1. **Release `.pbw`:** `dist/pebblescope.pbw`

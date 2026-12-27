@@ -14,6 +14,8 @@
 #define PERSIST_KEY_SETTINGS 2
 #define PERSIST_KEY_WEATHER  3
 #define WEATHER_MAX_AGE_SEC  (3 * 3600)
+#define DEFAULT_SUNRISE_MIN  (7 * 60)
+#define DEFAULT_SUNSET_MIN   (19 * 60)
 
 // Flick mode values (matches JS settings)
 #define FLICK_OFF           0
@@ -60,6 +62,8 @@ typedef struct {
     uint8_t flick_mode;
     uint8_t weather_pill_mode;
     uint8_t theme_id;
+    bool auto_day_night;
+    uint8_t night_theme_id;
 } PebblescopeSettings;
 
 #ifdef PBL_COLOR
@@ -178,6 +182,8 @@ typedef struct {
     uint8_t cond;
     bool valid;
     time_t updated_at;
+    uint16_t sunrise_min;
+    uint16_t sunset_min;
 } PebblescopeWeather;
 
 static PebblescopeSettings s_settings = {
@@ -188,21 +194,18 @@ static PebblescopeSettings s_settings = {
     .show_bt_alert = true,
     .flick_mode = FLICK_ALL,
     .weather_pill_mode = WEATHER_PILL_ICON_TEMP,
-    .theme_id = THEME_VINTAGE_MINT
+    .theme_id = THEME_VINTAGE_MINT,
+    .auto_day_night = false,
+    .night_theme_id = THEME_STEALTH_NIGHT
 };
-
-#ifdef PBL_COLOR
-static const PebblescopeTheme *get_theme(void) {
-    uint8_t id = (s_settings.theme_id < THEME_COUNT) ? s_settings.theme_id : THEME_VINTAGE_MINT;
-    return &s_themes[id];
-}
-#endif
 
 static PebblescopeWeather s_weather = {
     .temp = 0,
     .cond = WCOND_NONE,
     .valid = false,
-    .updated_at = 0
+    .updated_at = 0,
+    .sunrise_min = DEFAULT_SUNRISE_MIN,
+    .sunset_min = DEFAULT_SUNSET_MIN
 };
 
 static Window *s_main_window;
@@ -338,6 +341,22 @@ static int get_today_steps(void) {
 // ============================================================================
 // DRAWING FUNCTIONS
 // ============================================================================
+
+#ifdef PBL_COLOR
+static const PebblescopeTheme *get_theme(void) {
+    uint8_t id = s_settings.theme_id;
+    if (s_settings.auto_day_night) {
+        int now_min = s_hour * 60 + s_minute;
+        int sr = (int)s_weather.sunrise_min;
+        int ss = (int)s_weather.sunset_min;
+        bool is_day = (sr < ss) ? (now_min >= sr && now_min < ss)
+                                : (now_min >= sr || now_min < ss);
+        id = is_day ? s_settings.theme_id : s_settings.night_theme_id;
+    }
+    if (id >= THEME_COUNT) id = THEME_VINTAGE_MINT;
+    return &s_themes[id];
+}
+#endif
 
 static void draw_dial_background(GContext *ctx, GRect bounds) {
 #ifdef PBL_COLOR
@@ -1056,6 +1075,15 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
         s_settings.theme_id = (id >= 0 && id < THEME_COUNT) ? (uint8_t)id : THEME_VINTAGE_MINT;
         settings_changed = true;
     }
+    if ((t = dict_find(iterator, MESSAGE_KEY_AUTO_DAY_NIGHT))) {
+        s_settings.auto_day_night = (t->value->int32 != 0);
+        settings_changed = true;
+    }
+    if ((t = dict_find(iterator, MESSAGE_KEY_NIGHT_THEME_ID))) {
+        int32_t nid = t->value->int32;
+        s_settings.night_theme_id = (nid >= 0 && nid < THEME_COUNT) ? (uint8_t)nid : THEME_STEALTH_NIGHT;
+        settings_changed = true;
+    }
     if ((t = dict_find(iterator, MESSAGE_KEY_HOUR_FORMAT_24H))) {
         s_settings.use_24h = (t->value->int32 != 0);
         settings_changed = true;
@@ -1102,6 +1130,20 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     if ((t = dict_find(iterator, MESSAGE_KEY_WEATHER_COND))) {
         s_weather.cond = (uint8_t)t->value->int32;
         weather_changed = true;
+    }
+    if ((t = dict_find(iterator, MESSAGE_KEY_SUNRISE_MIN))) {
+        int32_t sr = t->value->int32;
+        if (sr >= 0 && sr <= 1439) {
+            s_weather.sunrise_min = (uint16_t)sr;
+            weather_changed = true;
+        }
+    }
+    if ((t = dict_find(iterator, MESSAGE_KEY_SUNSET_MIN))) {
+        int32_t ss = t->value->int32;
+        if (ss >= 0 && ss <= 1439) {
+            s_weather.sunset_min = (uint16_t)ss;
+            weather_changed = true;
+        }
     }
 
     if (settings_changed) {
@@ -1167,7 +1209,7 @@ static void init(void) {
     }
 
     app_message_register_inbox_received(inbox_received_callback);
-    app_message_open(192, 64);
+    app_message_open(256, 64);
 
     s_main_window = window_create();
     window_set_window_handlers(s_main_window, (WindowHandlers) {

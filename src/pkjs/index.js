@@ -1,11 +1,14 @@
 // PebbleKit JS backend configuration & Pebble Weather Plugin bridge for Pebblescope.
-// Provides toggles for 12h/24h, corner complications, BT disconnect alert,
-// top-right weather pill, temperature unit, and wrist-flick date window peek.
+// Provides toggles for 12h/24h, color themes, Auto Day/Night sunrise/sunset switching,
+// corner complications, BT disconnect alert, top-right weather pill, temp unit, and flick peek.
 
-var STORAGE_KEY = 'pebblescope_settings_v4';
+var STORAGE_KEY = 'pebblescope_settings_v5';
+var SUN_CACHE_KEY = 'pebblescope_sun_cache';
 
 var DEFAULTS = {
   themeId: 0,         // 0=Vintage Mint, 1=Classic Panda, 2=Stealth Night, 3=Navy Cockpit, 4=Caution Yellow
+  autoDayNight: false,
+  nightThemeId: 2,    // Default night theme: Stealth Night
   hourFormat24h: false,
   showDay: true,
   showBattery: true,
@@ -16,8 +19,10 @@ var DEFAULTS = {
   flickMode: 4        // 0=Off, 1=Battery, 2=Steps, 3=Battery+Steps, 4=Weather+Battery+Steps, 5=Weather Only
 };
 
-var lastRawWeather = null; // { value: number, unit: string, cond: number }
-var lastSentWeather = null; // { temp: number, cond: number }
+var lastRawWeather = null;   // { value: number, unit: string, cond: number }
+var lastSentWeather = null;  // { temp: number, cond: number }
+var lastSentSun = null;      // { sunriseMin: number, sunsetMin: number }
+var hasPluginSun = false;
 
 function mergeSettings(overrides) {
   var result = {};
@@ -52,6 +57,8 @@ function loadSettings() {
 function sendSettings(s) {
   Pebble.sendAppMessage({
     THEME_ID: Number(s.themeId) || 0,
+    AUTO_DAY_NIGHT: s.autoDayNight ? 1 : 0,
+    NIGHT_THEME_ID: (s.nightThemeId !== undefined) ? (Number(s.nightThemeId) || 0) : 2,
     HOUR_FORMAT_24H: s.hourFormat24h ? 1 : 0,
     SHOW_DAY: s.showDay ? 1 : 0,
     SHOW_BATTERY: s.showBattery ? 1 : 0,
@@ -107,49 +114,232 @@ function mapCondition(condProp) {
   return 0;
 }
 
-function sendWeatherIfChanged(force) {
-  if (!lastRawWeather) return;
-  var s = loadSettings();
-  var temp = convertTemp(lastRawWeather.value, lastRawWeather.unit, Number(s.tempUnit) || 0);
-  if (temp === null) return;
-  var cond = lastRawWeather.cond || 0;
-  if (!force && lastSentWeather &&
-      lastSentWeather.temp === temp &&
-      lastSentWeather.cond === cond) {
+function parseSunMinutes(prop) {
+  if (prop === null || prop === undefined) return null;
+  var num = null;
+  var str = null;
+
+  if (typeof prop === 'number') {
+    num = prop;
+  } else if (typeof prop === 'string') {
+    str = prop;
+  } else if (typeof prop === 'object') {
+    if (prop.timestamp !== undefined) {
+      num = Number(prop.timestamp);
+    } else if (prop.numericValue && prop.numericValue.value !== undefined) {
+      num = Number(prop.numericValue.value);
+    } else if (prop.shortText && prop.shortText.text) {
+      str = String(prop.shortText.text);
+    } else if (prop.text) {
+      str = String(prop.text);
+    } else if (prop.value !== undefined) {
+      if (typeof prop.value === 'number') num = prop.value;
+      else str = String(prop.value);
+    }
+  }
+
+  if (num !== null && !isNaN(num) && num > 0) {
+    var ms = (num < 1e11) ? (num * 1000) : num;
+    var dt = new Date(ms);
+    if (!isNaN(dt.getTime())) {
+      return dt.getHours() * 60 + dt.getMinutes();
+    }
+  }
+
+  if (str) {
+    var parsed = Date.parse(str);
+    if (!isNaN(parsed)) {
+      var d2 = new Date(parsed);
+      return d2.getHours() * 60 + d2.getMinutes();
+    }
+    var m = str.match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+    if (m) {
+      var hh = parseInt(m[1], 10);
+      var mm = parseInt(m[2], 10);
+      var ap = m[3] ? m[3].toLowerCase() : '';
+      if (ap === 'pm' && hh < 12) hh += 12;
+      if (ap === 'am' && hh === 12) hh = 0;
+      if (hh >= 0 && hh < 24 && mm >= 0 && mm < 60) {
+        return hh * 60 + mm;
+      }
+    }
+  }
+  return null;
+}
+
+function sendSunIfChanged(sunriseMin, sunsetMin, force) {
+  if (sunriseMin === null || sunsetMin === null) return;
+  if (sunriseMin < 0 || sunriseMin > 1439 || sunsetMin < 0 || sunsetMin > 1439) return;
+  if (!force && lastSentSun &&
+      lastSentSun.sunriseMin === sunriseMin &&
+      lastSentSun.sunsetMin === sunsetMin) {
     return;
   }
-  lastSentWeather = { temp: temp, cond: cond };
+  lastSentSun = { sunriseMin: sunriseMin, sunsetMin: sunsetMin };
   Pebble.sendAppMessage({
-    WEATHER_TEMP: temp,
-    WEATHER_COND: cond
+    SUNRISE_MIN: sunriseMin,
+    SUNSET_MIN: sunsetMin
   });
+}
+
+// Offline NOAA-style solar calculation (pure ES5, zenith 90.833 deg)
+function computeSunTimes(lat, lon, date) {
+  var rad = Math.PI / 180;
+  var deg = 180 / Math.PI;
+  var start = new Date(date.getFullYear(), 0, 0);
+  var dayOfYear = Math.floor((date - start) / 86400000);
+  var gamma = (2 * Math.PI / 365) * (dayOfYear - 1);
+
+  var eqtime = 229.18 * (
+    0.000075 +
+    0.001868 * Math.cos(gamma) -
+    0.032077 * Math.sin(gamma) -
+    0.014615 * Math.cos(2 * gamma) -
+    0.040849 * Math.sin(2 * gamma)
+  );
+  var decl = 0.006918 -
+    0.399912 * Math.cos(gamma) +
+    0.070257 * Math.sin(gamma) -
+    0.006758 * Math.cos(2 * gamma) +
+    0.000907 * Math.sin(2 * gamma) -
+    0.002697 * Math.cos(3 * gamma) +
+    0.00148 * Math.sin(3 * gamma);
+
+  var latRad = lat * rad;
+  var cosH = (Math.cos(90.833 * rad) / (Math.cos(latRad) * Math.cos(decl))) -
+             (Math.tan(latRad) * Math.tan(decl));
+  if (cosH > 1 || cosH < -1) {
+    return null; // Polar day or night
+  }
+  var ha = Math.acos(cosH) * deg;
+  var tzOffsetMin = -date.getTimezoneOffset(); // East positive
+  var sunriseUtc = 720 - 4 * (lon + ha) - eqtime;
+  var sunsetUtc = 720 - 4 * (lon - ha) - eqtime;
+
+  var sr = Math.round(sunriseUtc + tzOffsetMin);
+  var ss = Math.round(sunsetUtc + tzOffsetMin);
+  sr = ((sr % 1440) + 1440) % 1440;
+  ss = ((ss % 1440) + 1440) % 1440;
+  return { sunriseMin: sr, sunsetMin: ss };
+}
+
+function todayKey() {
+  var d = new Date();
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+
+function refreshFallbackSunTimes() {
+  if (hasPluginSun) return;
+  var s = loadSettings();
+  if (!s.autoDayNight) return;
+
+  var key = todayKey();
+  try {
+    var cached = JSON.parse(localStorage.getItem(SUN_CACHE_KEY) || 'null');
+    if (cached && cached.day === key &&
+        typeof cached.sunriseMin === 'number' &&
+        typeof cached.sunsetMin === 'number') {
+      sendSunIfChanged(cached.sunriseMin, cached.sunsetMin, false);
+      return;
+    }
+  } catch (e) {}
+
+  if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      if (hasPluginSun) return;
+      var times = computeSunTimes(pos.coords.latitude, pos.coords.longitude, new Date());
+      if (!times) return;
+      try {
+        localStorage.setItem(SUN_CACHE_KEY, JSON.stringify({
+          day: key,
+          sunriseMin: times.sunriseMin,
+          sunsetMin: times.sunsetMin
+        }));
+      } catch (e) {}
+      sendSunIfChanged(times.sunriseMin, times.sunsetMin, false);
+    },
+    function(err) {
+      console.log('Pebblescope sun fallback geolocation error: ' + (err && err.message));
+    },
+    { timeout: 10000, maximumAge: 3600000 }
+  );
+}
+
+function sendWeatherAndSunIfChanged(forceWeather, sunriseMin, sunsetMin) {
+  var payload = {};
+  var hasPayload = false;
+
+  if (lastRawWeather) {
+    var s = loadSettings();
+    var temp = convertTemp(lastRawWeather.value, lastRawWeather.unit, Number(s.tempUnit) || 0);
+    if (temp !== null) {
+      var cond = lastRawWeather.cond || 0;
+      if (forceWeather || !lastSentWeather ||
+          lastSentWeather.temp !== temp ||
+          lastSentWeather.cond !== cond) {
+        lastSentWeather = { temp: temp, cond: cond };
+        payload.WEATHER_TEMP = temp;
+        payload.WEATHER_COND = cond;
+        hasPayload = true;
+      }
+    }
+  }
+
+  if (sunriseMin !== null && sunsetMin !== null &&
+      sunriseMin >= 0 && sunriseMin <= 1439 &&
+      sunsetMin >= 0 && sunsetMin <= 1439) {
+    if (!lastSentSun ||
+        lastSentSun.sunriseMin !== sunriseMin ||
+        lastSentSun.sunsetMin !== sunsetMin) {
+      lastSentSun = { sunriseMin: sunriseMin, sunsetMin: sunsetMin };
+      payload.SUNRISE_MIN = sunriseMin;
+      payload.SUNSET_MIN = sunsetMin;
+      hasPayload = true;
+    }
+  }
+
+  if (hasPayload) {
+    Pebble.sendAppMessage(payload);
+  }
 }
 
 function handleWeatherUpdate(update) {
   if (!update || !update.instances || !update.instances.length) return;
   var inst = update.instances[0];
   var props = inst && inst.properties;
-  if (!props || !props.temperature) return;
+  if (!props) return;
 
-  var tProp = props.temperature;
-  var rawVal = null;
-  var rawUnit = '';
-  if (tProp.numericValue && tProp.numericValue.value !== undefined) {
-    rawVal = Number(tProp.numericValue.value);
-    rawUnit = tProp.numericValue.unit || '';
-  } else if (tProp.shortText && tProp.shortText.text) {
-    var m = String(tProp.shortText.text).match(/-?\d+(\.\d+)?/);
-    if (m) rawVal = parseFloat(m[0]);
-    rawUnit = String(tProp.shortText.text);
+  if (props.temperature) {
+    var tProp = props.temperature;
+    var rawVal = null;
+    var rawUnit = '';
+    if (tProp.numericValue && tProp.numericValue.value !== undefined) {
+      rawVal = Number(tProp.numericValue.value);
+      rawUnit = tProp.numericValue.unit || '';
+    } else if (tProp.shortText && tProp.shortText.text) {
+      var m = String(tProp.shortText.text).match(/-?\d+(\.\d+)?/);
+      if (m) rawVal = parseFloat(m[0]);
+      rawUnit = String(tProp.shortText.text);
+    }
+    if (rawVal !== null && !isNaN(rawVal)) {
+      lastRawWeather = {
+        value: rawVal,
+        unit: rawUnit,
+        cond: mapCondition(props.condition_code || props.condition)
+      };
+    }
   }
-  if (rawVal === null || isNaN(rawVal)) return;
 
-  lastRawWeather = {
-    value: rawVal,
-    unit: rawUnit,
-    cond: mapCondition(props.condition)
-  };
-  sendWeatherIfChanged(false);
+  var sr = parseSunMinutes(props.sunrise);
+  var ss = parseSunMinutes(props.sunset);
+  if (sr !== null && ss !== null) {
+    hasPluginSun = true;
+  }
+
+  sendWeatherAndSunIfChanged(false, sr, ss);
 }
 
 function subscribeToWeather() {
@@ -160,14 +350,16 @@ function subscribeToWeather() {
     Pebble.subscribeToSource({
       category: 'weather',
       item: 'location',
-      properties: ['temperature', 'condition'],
+      properties: ['temperature', 'condition', 'condition_code', 'sunrise', 'sunset'],
       onData: handleWeatherUpdate,
       onError: function(err) {
         console.log('Pebblescope weather plugin error: ' + JSON.stringify(err));
+        refreshFallbackSunTimes();
       }
     });
   } catch (e) {
     console.log('Pebblescope subscribeToSource failed: ' + e);
+    refreshFallbackSunTimes();
   }
 }
 
@@ -210,6 +402,16 @@ function buildConfigHtml(s) {
     '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="2" ' + rchk(2) + '><span class="tname"><strong>Stealth Night</strong><span class="tsub">High contrast dark</span></span></span>' + swatch('#000000', '#ffffff', '#ff5500') + '</label>' +
     '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="3" ' + rchk(3) + '><span class="tname"><strong>Navy Cockpit</strong><span class="tsub">Deep blue &amp; white</span></span></span>' + swatch('#000055', '#ffffff', '#ff5500') + '</label>' +
     '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="4" ' + rchk(4) + '><span class="tname"><strong>Caution Yellow</strong><span class="tsub">High-vis racing</span></span></span>' + swatch('#ffffaa', '#000000', '#ff0000') + '</label>' +
+    '<label class="row"><span>Auto Day / Night (Sunrise–Sunset)</span><input type="checkbox" id="autonight" ' + chk(s.autoDayNight) + '></label>' +
+    '<label class="lbl" for="nthemesel">Night Theme (after sunset)</label>' +
+    '<select id="nthemesel">' +
+    '<option value="2" ' + sel(s.nightThemeId, 2) + '>Stealth Night (Dark)</option>' +
+    '<option value="3" ' + sel(s.nightThemeId, 3) + '>Navy Cockpit (Dark Blue)</option>' +
+    '<option value="0" ' + sel(s.nightThemeId, 0) + '>Vintage Mint</option>' +
+    '<option value="1" ' + sel(s.nightThemeId, 1) + '>Classic Panda</option>' +
+    '<option value="4" ' + sel(s.nightThemeId, 4) + '>Caution Yellow</option>' +
+    '</select>' +
+    '<p class="note">Uses your selected Color Theme from sunrise to sunset, and switches to your Night Theme after sunset (via Pebble Weather Plugin or local sun times).</p>' +
     '<h2>Time Format</h2>' +
     '<label class="row"><span>24-Hour Porthole (0–23)</span><input type="checkbox" id="h24" ' + chk(s.hourFormat24h) + '></label>' +
     '<h2>Complications</h2>' +
@@ -246,6 +448,8 @@ function buildConfigHtml(s) {
     'var te=document.querySelector("input[name=theme]:checked");' +
     'var cfg={' +
     'themeId:te?parseInt(te.value,10):0,' +
+    'autoDayNight:document.getElementById("autonight").checked,' +
+    'nightThemeId:parseInt(document.getElementById("nthemesel").value,10),' +
     'hourFormat24h:document.getElementById("h24").checked,' +
     'showDay:document.getElementById("day").checked,' +
     'showBattery:document.getElementById("bat").checked,' +
@@ -264,6 +468,9 @@ function buildConfigHtml(s) {
 Pebble.addEventListener('ready', function() {
   // Watch persists settings locally in flash; subscribe only to weather plugin pushes.
   subscribeToWeather();
+  if (typeof Pebble.subscribeToSource !== 'function') {
+    refreshFallbackSunTimes();
+  }
 });
 
 Pebble.addEventListener('showConfiguration', function() {
@@ -279,7 +486,10 @@ Pebble.addEventListener('webviewclosed', function(e) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
     sendSettings(cfg);
     if (lastRawWeather && prevUnit !== (Number(cfg.tempUnit) || 0)) {
-      sendWeatherIfChanged(true);
+      sendWeatherAndSunIfChanged(true, null, null);
+    }
+    if (cfg.autoDayNight && !hasPluginSun) {
+      refreshFallbackSunTimes();
     }
   } catch (err) {
     console.log('Pebblescope config parse error: ' + err);
