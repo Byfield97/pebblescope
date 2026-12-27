@@ -2,9 +2,10 @@
 // Provides toggles for 12h/24h, corner complications, BT disconnect alert,
 // top-right weather pill, temperature unit, and wrist-flick date window peek.
 
-var STORAGE_KEY = 'pebblescope_settings_v3';
+var STORAGE_KEY = 'pebblescope_settings_v4';
 
 var DEFAULTS = {
+  themeId: 0,         // 0=Vintage Mint, 1=Classic Panda, 2=Stealth Night, 3=Navy Cockpit, 4=Caution Yellow
   hourFormat24h: false,
   showDay: true,
   showBattery: true,
@@ -50,6 +51,7 @@ function loadSettings() {
 
 function sendSettings(s) {
   Pebble.sendAppMessage({
+    THEME_ID: Number(s.themeId) || 0,
     HOUR_FORMAT_24H: s.hourFormat24h ? 1 : 0,
     SHOW_DAY: s.showDay ? 1 : 0,
     SHOW_BATTERY: s.showBattery ? 1 : 0,
@@ -172,6 +174,14 @@ function subscribeToWeather() {
 function buildConfigHtml(s) {
   function chk(v) { return v ? 'checked' : ''; }
   function sel(field, v) { return Number(field) === v ? 'selected' : ''; }
+  function rchk(v) { return Number(s.themeId) === v ? 'checked' : ''; }
+  function swatch(dial, pri, hand) {
+    return '<span class="sw">' +
+      '<i style="background:' + dial + '"></i>' +
+      '<i style="background:' + pri + '"></i>' +
+      '<i style="background:' + hand + '"></i>' +
+      '</span>';
+  }
 
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -182,12 +192,24 @@ function buildConfigHtml(s) {
     'h1{margin:0 0 4px;font-size:20px;}' +
     'h2{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#356245;}' +
     'label.row{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #c6e6ce;border-radius:10px;margin-bottom:8px;cursor:pointer;font-size:14px;}' +
+    'label.trow{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border:1px solid #c6e6ce;border-radius:10px;margin-bottom:7px;cursor:pointer;font-size:14px;}' +
+    '.tinfo{display:flex;align-items:center;gap:10px;}' +
+    '.tname{display:flex;flex-direction:column;}' +
+    '.tsub{font-size:11px;color:#4f7a5e;}' +
+    '.sw{display:inline-flex;gap:3px;align-items:center;}' +
+    '.sw i{display:inline-block;width:13px;height:13px;border-radius:50%;border:1px solid rgba(0,0,0,.25);}' +
     'label.lbl{display:block;font-size:13px;color:#356245;margin:10px 0 4px;}' +
     'select{width:100%;padding:10px;border:1px solid #0b3d1e;border-radius:10px;font-size:14px;background:#f7fcf8;color:#0b3d1e;margin-bottom:6px;}' +
     'p.note{margin:4px 0 0;font-size:12px;color:#4f7a5e;}' +
     'button{width:100%;padding:12px;border:none;border-radius:10px;background:#ff5500;color:#fff;font-size:16px;font-weight:700;margin-top:16px;cursor:pointer;}' +
     '</style></head><body><div class="card">' +
     '<h1>Pebblescope</h1>' +
+    '<h2>Color Theme</h2>' +
+    '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="0" ' + rchk(0) + '><span class="tname"><strong>Vintage Mint</strong><span class="tsub">Original retro dial</span></span></span>' + swatch('#aaffaa', '#005500', '#ff5500') + '</label>' +
+    '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="1" ' + rchk(1) + '><span class="tname"><strong>Classic Panda</strong><span class="tsub">High contrast light</span></span></span>' + swatch('#ffffff', '#000000', '#ff0000') + '</label>' +
+    '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="2" ' + rchk(2) + '><span class="tname"><strong>Stealth Night</strong><span class="tsub">High contrast dark</span></span></span>' + swatch('#000000', '#ffffff', '#ff5500') + '</label>' +
+    '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="3" ' + rchk(3) + '><span class="tname"><strong>Navy Cockpit</strong><span class="tsub">Deep blue &amp; white</span></span></span>' + swatch('#000055', '#ffffff', '#ff5500') + '</label>' +
+    '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="4" ' + rchk(4) + '><span class="tname"><strong>Caution Yellow</strong><span class="tsub">High-vis racing</span></span></span>' + swatch('#ffffaa', '#000000', '#ff0000') + '</label>' +
     '<h2>Time Format</h2>' +
     '<label class="row"><span>24-Hour Porthole (0–23)</span><input type="checkbox" id="h24" ' + chk(s.hourFormat24h) + '></label>' +
     '<h2>Complications</h2>' +
@@ -221,7 +243,9 @@ function buildConfigHtml(s) {
     '<button id="save">Save Settings</button>' +
     '</div><script>' +
     'document.getElementById("save").onclick=function(){' +
+    'var te=document.querySelector("input[name=theme]:checked");' +
     'var cfg={' +
+    'themeId:te?parseInt(te.value,10):0,' +
     'hourFormat24h:document.getElementById("h24").checked,' +
     'showDay:document.getElementById("day").checked,' +
     'showBattery:document.getElementById("bat").checked,' +

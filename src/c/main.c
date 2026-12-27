@@ -43,6 +43,14 @@
 #define WCOND_SNOW          5
 #define WCOND_STORM         6
 
+// Theme IDs (matches JS settings)
+#define THEME_VINTAGE_MINT    0
+#define THEME_CLASSIC_PANDA   1
+#define THEME_STEALTH_NIGHT   2
+#define THEME_NAVY_COCKPIT    3
+#define THEME_CAUTION_YELLOW  4
+#define THEME_COUNT           5
+
 typedef struct {
     bool use_24h;
     bool show_day;
@@ -51,7 +59,119 @@ typedef struct {
     bool show_bt_alert;
     uint8_t flick_mode;
     uint8_t weather_pill_mode;
+    uint8_t theme_id;
 } PebblescopeSettings;
+
+#ifdef PBL_COLOR
+typedef struct {
+    uint8_t dial;
+    uint8_t rib;
+    uint8_t primary;
+    uint8_t minor_tick;
+    uint8_t hand;
+    uint8_t pivot_outer;
+    uint8_t pivot_inner;
+    uint8_t pill_bg;
+    uint8_t pill_fg;
+    uint8_t bezel_outer;
+    uint8_t bezel_mid;
+    uint8_t window_bg;
+    uint8_t window_text;
+    uint8_t peek_text;
+} PebblescopeTheme;
+
+static const PebblescopeTheme s_themes[THEME_COUNT] = {
+    // 0: Vintage Mint (Original)
+    {
+        .dial        = GColorMintGreenARGB8,
+        .rib         = GColorWhiteARGB8,
+        .primary     = GColorDarkGreenARGB8,
+        .minor_tick  = GColorOrangeARGB8,
+        .hand        = GColorOrangeARGB8,
+        .pivot_outer = GColorBlackARGB8,
+        .pivot_inner = GColorDarkGrayARGB8,
+        .pill_bg     = GColorDarkGreenARGB8,
+        .pill_fg     = GColorWhiteARGB8,
+        .bezel_outer = GColorDarkGrayARGB8,
+        .bezel_mid   = GColorLightGrayARGB8,
+        .window_bg   = GColorWhiteARGB8,
+        .window_text = GColorBlackARGB8,
+        .peek_text   = GColorDarkGreenARGB8
+    },
+    // 1: Classic Panda (High Contrast Light)
+    {
+        .dial        = GColorWhiteARGB8,
+        .rib         = GColorLightGrayARGB8,
+        .primary     = GColorBlackARGB8,
+        .minor_tick  = GColorDarkGrayARGB8,
+        .hand        = GColorRedARGB8,
+        .pivot_outer = GColorBlackARGB8,
+        .pivot_inner = GColorLightGrayARGB8,
+        .pill_bg     = GColorBlackARGB8,
+        .pill_fg     = GColorWhiteARGB8,
+        .bezel_outer = GColorBlackARGB8,
+        .bezel_mid   = GColorLightGrayARGB8,
+        .window_bg   = GColorWhiteARGB8,
+        .window_text = GColorBlackARGB8,
+        .peek_text   = GColorBlackARGB8
+    },
+    // 2: Stealth Night (High Contrast Dark)
+    {
+        .dial        = GColorBlackARGB8,
+        .rib         = GColorDarkGrayARGB8,
+        .primary     = GColorWhiteARGB8,
+        .minor_tick  = GColorChromeYellowARGB8,
+        .hand        = GColorOrangeARGB8,
+        .pivot_outer = GColorWhiteARGB8,
+        .pivot_inner = GColorBlackARGB8,
+        .pill_bg     = GColorDarkGrayARGB8,
+        .pill_fg     = GColorWhiteARGB8,
+        .bezel_outer = GColorLightGrayARGB8,
+        .bezel_mid   = GColorDarkGrayARGB8,
+        .window_bg   = GColorWhiteARGB8,
+        .window_text = GColorBlackARGB8,
+        .peek_text   = GColorBlackARGB8
+    },
+    // 3: Navy Cockpit
+    {
+        .dial        = GColorOxfordBlueARGB8,
+        .rib         = GColorDukeBlueARGB8,
+        .primary     = GColorWhiteARGB8,
+        .minor_tick  = GColorPictonBlueARGB8,
+        .hand        = GColorOrangeARGB8,
+        .pivot_outer = GColorWhiteARGB8,
+        .pivot_inner = GColorOxfordBlueARGB8,
+        .pill_bg     = GColorDukeBlueARGB8,
+        .pill_fg     = GColorWhiteARGB8,
+        .bezel_outer = GColorLightGrayARGB8,
+        .bezel_mid   = GColorDarkGrayARGB8,
+        .window_bg   = GColorWhiteARGB8,
+        .window_text = GColorBlackARGB8,
+        .peek_text   = GColorOxfordBlueARGB8
+    },
+    // 4: Caution Yellow (High-Vis Racing)
+    {
+        .dial        = GColorPastelYellowARGB8,
+        .rib         = GColorWhiteARGB8,
+        .primary     = GColorBlackARGB8,
+        .minor_tick  = GColorOrangeARGB8,
+        .hand        = GColorRedARGB8,
+        .pivot_outer = GColorBlackARGB8,
+        .pivot_inner = GColorDarkGrayARGB8,
+        .pill_bg     = GColorBlackARGB8,
+        .pill_fg     = GColorWhiteARGB8,
+        .bezel_outer = GColorDarkGrayARGB8,
+        .bezel_mid   = GColorLightGrayARGB8,
+        .window_bg   = GColorWhiteARGB8,
+        .window_text = GColorBlackARGB8,
+        .peek_text   = GColorBlackARGB8
+    }
+};
+
+static inline GColor c8(uint8_t argb) {
+    return (GColor8){ .argb = argb };
+}
+#endif
 
 typedef struct {
     int16_t temp;
@@ -67,8 +187,16 @@ static PebblescopeSettings s_settings = {
     .show_ampm = false,
     .show_bt_alert = true,
     .flick_mode = FLICK_ALL,
-    .weather_pill_mode = WEATHER_PILL_ICON_TEMP
+    .weather_pill_mode = WEATHER_PILL_ICON_TEMP,
+    .theme_id = THEME_VINTAGE_MINT
 };
+
+#ifdef PBL_COLOR
+static const PebblescopeTheme *get_theme(void) {
+    uint8_t id = (s_settings.theme_id < THEME_COUNT) ? s_settings.theme_id : THEME_VINTAGE_MINT;
+    return &s_themes[id];
+}
+#endif
 
 static PebblescopeWeather s_weather = {
     .temp = 0,
@@ -213,7 +341,7 @@ static int get_today_steps(void) {
 
 static void draw_dial_background(GContext *ctx, GRect bounds) {
 #ifdef PBL_COLOR
-    GColor dial_color = GColorMintGreen;
+    GColor dial_color = c8(get_theme()->dial);
 #else
     GColor dial_color = GColorWhite;
 #endif
@@ -223,9 +351,10 @@ static void draw_dial_background(GContext *ctx, GRect bounds) {
 
 static void draw_stadium_arch(GContext *ctx) {
 #ifdef PBL_COLOR
-    GColor line_color = GColorDarkGreen;
-    GColor dial_color = GColorMintGreen;
-    GColor rib_color = GColorWhite;
+    const PebblescopeTheme *th = get_theme();
+    GColor line_color = c8(th->primary);
+    GColor dial_color = c8(th->dial);
+    GColor rib_color = c8(th->rib);
 #else
     GColor line_color = GColorBlack;
     GColor dial_color = GColorWhite;
@@ -280,10 +409,11 @@ static void draw_stadium_arch(GContext *ctx) {
 
 static void draw_date_window(GContext *ctx) {
 #ifdef PBL_COLOR
-    GColor outer_border = (s_window_mode == WINDOW_DATE) ? GColorDarkGray : GColorOrange;
-    GColor inner_bevel = GColorLightGray;
-    GColor window_bg = GColorWhite;
-    GColor text_color = (s_window_mode == WINDOW_DATE) ? GColorBlack : GColorDarkGreen;
+    const PebblescopeTheme *th = get_theme();
+    GColor outer_border = (s_window_mode == WINDOW_DATE) ? c8(th->bezel_outer) : GColorOrange;
+    GColor inner_bevel = c8(th->bezel_mid);
+    GColor window_bg = c8(th->window_bg);
+    GColor text_color = (s_window_mode == WINDOW_DATE) ? c8(th->window_text) : c8(th->peek_text);
 #else
     GColor outer_border = GColorBlack;
     GColor inner_bevel = GColorBlack;
@@ -367,8 +497,9 @@ static void draw_date_window(GContext *ctx) {
 
 static void draw_minute_scale(GContext *ctx) {
 #ifdef PBL_COLOR
-    GColor major_color = GColorDarkGreen;
-    GColor minor_color = GColorOrange;
+    const PebblescopeTheme *th = get_theme();
+    GColor major_color = c8(th->primary);
+    GColor minor_color = c8(th->minor_tick);
 #else
     GColor major_color = GColorBlack;
     GColor minor_color = GColorBlack;
@@ -484,11 +615,16 @@ static void draw_weather_icon(GContext *ctx, int cx, int cy, uint8_t cond) {
 
 static void draw_complications(GContext *ctx, GRect bounds) {
 #ifdef PBL_COLOR
-    GColor fg = GColorDarkGreen;
+    const PebblescopeTheme *th = get_theme();
+    GColor fg = c8(th->primary);
+    GColor pill_bg = c8(th->pill_bg);
+    GColor pill_fg = c8(th->pill_fg);
     GColor alert = GColorOrange;
     GColor low_bat = GColorRed;
 #else
     GColor fg = GColorBlack;
+    GColor pill_bg = GColorBlack;
+    GColor pill_fg = GColorWhite;
     GColor alert = GColorBlack;
     GColor low_bat = GColorBlack;
 #endif
@@ -554,11 +690,11 @@ static void draw_complications(GContext *ctx, GRect bounds) {
         int ph = sc(14);
         int px = bounds.origin.x + sc(5);
         int py = bounds.origin.y + sc(5);
-        graphics_context_set_fill_color(ctx, fg);
+        graphics_context_set_fill_color(ctx, pill_bg);
         graphics_fill_rect(ctx, GRect(px, py, pw, ph), sc(3), GCornersAll);
 
         int y_adj = (s_scale >= 125) ? 2 : 3;
-        graphics_context_set_text_color(ctx, GColorWhite);
+        graphics_context_set_text_color(ctx, pill_fg);
         graphics_draw_text(
             ctx,
             (s_hour >= 12) ? "PM" : "AM",
@@ -591,7 +727,7 @@ static void draw_complications(GContext *ctx, GRect bounds) {
         int px = bounds.origin.x + bounds.size.w - pw - sc(4);
         int py = bounds.origin.y + sc(3);
 
-        graphics_context_set_fill_color(ctx, fg);
+        graphics_context_set_fill_color(ctx, pill_bg);
         graphics_fill_rect(ctx, GRect(px, py, pw, ph), sc(3), GCornersAll);
 
         int y_adj = (s_scale >= 125) ? 0 : -2;
@@ -604,7 +740,7 @@ static void draw_complications(GContext *ctx, GRect bounds) {
             tx = px + text_off;
             tw = pw - text_off;
         }
-        graphics_context_set_text_color(ctx, GColorWhite);
+        graphics_context_set_text_color(ctx, pill_fg);
         graphics_draw_text(
             ctx,
             tbuf,
@@ -619,11 +755,12 @@ static void draw_complications(GContext *ctx, GRect bounds) {
 
 static void draw_hour_porthole(GContext *ctx) {
 #ifdef PBL_COLOR
-    GColor outer_ring = GColorDarkGray;
-    GColor mid_ring = GColorLightGray;
-    GColor inner_rim = GColorDarkGray;
-    GColor window_bg = GColorWhite;
-    GColor text_color = GColorBlack;
+    const PebblescopeTheme *th = get_theme();
+    GColor outer_ring = c8(th->bezel_outer);
+    GColor mid_ring = c8(th->bezel_mid);
+    GColor inner_rim = c8(th->bezel_outer);
+    GColor window_bg = c8(th->window_bg);
+    GColor text_color = c8(th->window_text);
 #else
     GColor outer_ring = GColorBlack;
     GColor mid_ring = GColorWhite;
@@ -688,9 +825,10 @@ static void draw_minute_hand(GContext *ctx) {
     GPoint tip = polar_point(s_pivot, angle, sc(46));
     GPoint tail = polar_point(s_pivot, tail_angle, sc(9));
 
-    // Bold orange baton hand using thick anti-aliased stroke
+    // Bold baton hand using thick anti-aliased stroke
 #ifdef PBL_COLOR
-    graphics_context_set_stroke_color(ctx, GColorOrange);
+    const PebblescopeTheme *th = get_theme();
+    graphics_context_set_stroke_color(ctx, c8(th->hand));
 #else
     graphics_context_set_stroke_color(ctx, GColorBlack);
 #endif
@@ -698,11 +836,14 @@ static void draw_minute_hand(GContext *ctx) {
     graphics_draw_line(ctx, tail, tip);
 
     // Center pivot cap
+#ifdef PBL_COLOR
+    graphics_context_set_fill_color(ctx, c8(th->pivot_outer));
+    graphics_fill_circle(ctx, s_pivot, sc(5));
+    graphics_context_set_fill_color(ctx, c8(th->pivot_inner));
+    graphics_fill_circle(ctx, s_pivot, sc(1));
+#else
     graphics_context_set_fill_color(ctx, GColorBlack);
     graphics_fill_circle(ctx, s_pivot, sc(5));
-#ifdef PBL_COLOR
-    graphics_context_set_fill_color(ctx, GColorDarkGray);
-    graphics_fill_circle(ctx, s_pivot, sc(1));
 #endif
 }
 
@@ -910,6 +1051,11 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     bool weather_changed = false;
     Tuple *t;
 
+    if ((t = dict_find(iterator, MESSAGE_KEY_THEME_ID))) {
+        int32_t id = t->value->int32;
+        s_settings.theme_id = (id >= 0 && id < THEME_COUNT) ? (uint8_t)id : THEME_VINTAGE_MINT;
+        settings_changed = true;
+    }
     if ((t = dict_find(iterator, MESSAGE_KEY_HOUR_FORMAT_24H))) {
         s_settings.use_24h = (t->value->int32 != 0);
         settings_changed = true;

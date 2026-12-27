@@ -1,7 +1,7 @@
 {
   "name": "pebblescope",
   "author": "Byfield97",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "keywords": ["pebble-app"],
   "private": true,
   "dependencies": {},
@@ -23,7 +23,8 @@
       "WEATHER_TEMP",
       "WEATHER_COND",
       "WEATHER_PILL_MODE",
-      "TEMP_UNIT"
+      "TEMP_UNIT",
+      "THEME_ID"
     ],
     "targetPlatforms": ["basalt", "emery"],
     "watchapp": {
