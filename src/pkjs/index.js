@@ -397,7 +397,7 @@ function buildConfigHtml(s) {
     '</style></head><body><div class="card">' +
     '<h1>Pebblescope</h1>' +
     '<h2>Color Theme</h2>' +
-    '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="0" ' + rchk(0) + '><span class="tname"><strong>Vintage Mint</strong><span class="tsub">Original retro dial</span></span></span>' + swatch('#aaffaa', '#005500', '#ff5500') + '</label>' +
+    '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="0" ' + rchk(0) + '><span class="tname"><strong>Vintage Mint</strong><span class="tsub">High-pop retro dial</span></span></span>' + swatch('#00ffaa', '#000000', '#aa0000') + '</label>' +
     '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="1" ' + rchk(1) + '><span class="tname"><strong>Classic Panda</strong><span class="tsub">High contrast light</span></span></span>' + swatch('#ffffff', '#000000', '#ff0000') + '</label>' +
     '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="2" ' + rchk(2) + '><span class="tname"><strong>Stealth Night</strong><span class="tsub">High contrast dark</span></span></span>' + swatch('#000000', '#ffffff', '#ff5500') + '</label>' +
     '<label class="trow"><span class="tinfo"><input type="radio" name="theme" value="3" ' + rchk(3) + '><span class="tname"><strong>Navy Cockpit</strong><span class="tsub">Deep blue &amp; white</span></span></span>' + swatch('#000055', '#ffffff', '#ff5500') + '</label>' +

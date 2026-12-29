@@ -85,22 +85,22 @@ typedef struct {
 } PebblescopeTheme;
 
 static const PebblescopeTheme s_themes[THEME_COUNT] = {
-    // 0: Vintage Mint (Original)
+    // 0: Vintage Mint (Electric Mint & Crimson - tuned for e-paper pop)
     {
-        .dial        = GColorMintGreenARGB8,
-        .rib         = GColorWhiteARGB8,
-        .primary     = GColorDarkGreenARGB8,
+        .dial        = GColorMediumSpringGreenARGB8,
+        .rib         = GColorMintGreenARGB8,
+        .primary     = GColorBlackARGB8,
         .minor_tick  = GColorOrangeARGB8,
-        .hand        = GColorOrangeARGB8,
+        .hand        = GColorDarkCandyAppleRedARGB8,
         .pivot_outer = GColorBlackARGB8,
         .pivot_inner = GColorDarkGrayARGB8,
-        .pill_bg     = GColorDarkGreenARGB8,
+        .pill_bg     = GColorBlackARGB8,
         .pill_fg     = GColorWhiteARGB8,
-        .bezel_outer = GColorDarkGrayARGB8,
+        .bezel_outer = GColorBlackARGB8,
         .bezel_mid   = GColorLightGrayARGB8,
         .window_bg   = GColorWhiteARGB8,
         .window_text = GColorBlackARGB8,
-        .peek_text   = GColorDarkGreenARGB8
+        .peek_text   = GColorMidnightGreenARGB8
     },
     // 1: Classic Panda (High Contrast Light)
     {

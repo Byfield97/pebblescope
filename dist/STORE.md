@@ -4,7 +4,7 @@
 - **Display Name:** Pebblescope
 - **Author:** Byfield97
 - **Type:** Watchface
-- **Version:** 1.0.8
+- **Version:** 1.0.9
 - **UUID:** `447db515-9493-4bef-97e7-6626a85c92e9`
 - **Supported Platforms:** Pebble Time (`basalt`, 144×168), Pebble Time 2 (`emery`, 200×228)
 - **PBW File:** `pebblescope.pbw`
@@ -18,11 +18,11 @@ Pebblescope brings a retro-futuristic jump-hour and retrograde minute complicati
 - **Retrograde Minute Hand:** Sweeps across a 270° speedometer-style arch from 00 to 60 and snaps back to 00 at the top of each hour.
 - **Jump-Hour Porthole:** Recessed circular window displays the current hour in 12-hour format (1–12) by default, with a settings toggle in the Pebble app to switch between 12-hour and 24-hour (0–23) display.
 - **Date Window:** Recessed rectangular date aperture centered between the minute pivot and jump-hour porthole displays the day of the month.
-- **Vintage Mint Colorway:** Soft mint dial, dark forest green stadium arch and numerals, and vivid orange minute ticks and baton hand.
+- **Vintage Mint Colorway:** Vivid mint dial, crisp black stadium arch, numerals, and pills, coral minor ticks, and deep crimson retrograde baton hand tuned for reflective e-paper pop.
 - **Battery Friendly:** Updates once per minute (`MINUTE_UNIT`), with only a brief 0.35s flyback sweep on hour rollovers.
 
-## Release Notes (v1.0.8)
-Matched AM/PM and Weather top pill dimensions, alignment, and bold typography across Pebble Time and Pebble Time 2.
+## Release Notes (v1.0.9)
+Tuned Vintage Mint color palette for stronger reflective e-paper contrast with vivid mint dial, crisp black markings, tone-on-tone inner ribs, and deep crimson retrograde minute hand.
 
 ## Upload Checklist
 1. **Release `.pbw`:** `dist/pebblescope.pbw`
