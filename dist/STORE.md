@@ -4,7 +4,7 @@
 - **Display Name:** Pebblescope
 - **Author:** Byfield97
 - **Type:** Watchface
-- **Version:** 1.0.9
+- **Version:** 1.0.10
 - **UUID:** `447db515-9493-4bef-97e7-6626a85c92e9`
 - **Supported Platforms:** Pebble Time (`basalt`, 144×168), Pebble Time 2 (`emery`, 200×228)
 - **PBW File:** `pebblescope.pbw`
@@ -21,8 +21,8 @@ Pebblescope brings a retro-futuristic jump-hour and retrograde minute complicati
 - **Vintage Mint Colorway:** Vivid mint dial, crisp black stadium arch, numerals, and pills, coral minor ticks, and deep crimson retrograde baton hand tuned for reflective e-paper pop.
 - **Battery Friendly:** Updates once per minute (`MINUTE_UNIT`), with only a brief 0.35s flyback sweep on hour rollovers.
 
-## Release Notes (v1.0.9)
-Tuned Vintage Mint color palette for stronger reflective e-paper contrast with vivid mint dial, crisp black markings, tone-on-tone inner ribs, and deep crimson retrograde minute hand.
+## Release Notes (v1.0.10)
+Added animated retrograde sweepback GIF previews for Pebble Time and Pebble Time 2.
 
 ## Upload Checklist
 1. **Release `.pbw`:** `dist/pebblescope.pbw`
